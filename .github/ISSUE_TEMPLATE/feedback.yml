@@ -1,0 +1,40 @@
+name: Saran dan feedback
+description: Bagikan pengalaman memakai aplikasi atau ide fitur
+title: "[Feedback] "
+labels: ["feedback", "alpha"]
+body:
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform yang dipakai
+      multiple: true
+      options:
+        - Windows
+        - Android
+    validations:
+      required: true
+  - type: input
+    id: usage
+    attributes:
+      label: Dipakai untuk apa?
+      placeholder: Game indie, animasi pendek, belajar 3D
+  - type: dropdown
+    id: ease
+    attributes:
+      label: Seberapa mudah aplikasinya dipakai?
+      options:
+        - Sangat mudah
+        - Mudah
+        - Cukup
+        - Sulit
+        - Sangat sulit
+  - type: textarea
+    id: liked
+    attributes:
+      label: Apa yang sudah bagus?
+  - type: textarea
+    id: improve
+    attributes:
+      label: Apa yang paling perlu diperbaiki atau ditambahkan?
+    validations:
+      required: true

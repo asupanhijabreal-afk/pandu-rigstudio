@@ -1,0 +1,5 @@
+* text=auto
+*.db binary
+*.ico binary
+*.ttf binary
+third_party/** linguist-vendored

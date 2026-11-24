@@ -1,0 +1,30 @@
+# Build output
+build/
+dist/
+*.o
+*.obj
+*.exe
+*.apk
+*.aab
+*.idsig
+*.log
+
+# Signing keys and secrets
+*.keystore
+*.jks
+*.pem
+*.key
+*.p12
+*.pfx
+.env
+.env.*
+*password*
+
+# Editor settings
+.vscode/
+.idea/
+
+# System files
+.DS_Store
+Thumbs.db
+desktop.ini

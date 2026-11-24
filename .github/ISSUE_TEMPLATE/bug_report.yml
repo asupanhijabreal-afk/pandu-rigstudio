@@ -1,0 +1,50 @@
+name: Laporan bug
+description: Ada yang rusak, crash, atau hasil rig salah
+title: "[Bug] "
+labels: ["bug", "alpha"]
+body:
+  - type: markdown
+    attributes:
+      value: Lampiran di sini dapat dilihat publik. Jangan unggah model atau data yang tidak boleh dibagikan.
+  - type: input
+    id: version
+    attributes:
+      label: Versi aplikasi
+      placeholder: 0.1.0-alpha.1
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - Windows
+        - Android
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Perangkat
+      description: Versi Windows/Android dan model GPU atau ponsel
+      placeholder: Windows 11, GTX 1650
+  - type: textarea
+    id: steps
+    attributes:
+      label: Langkah untuk memunculkan masalah
+      placeholder: |
+        1. Impor model FBX
+        2. Pilih template Manusia Dewasa
+        3. Tekan Auto-Rig
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Yang diharapkan dan yang terjadi
+    validations:
+      required: true
+  - type: textarea
+    id: media
+    attributes:
+      label: Screenshot atau video
