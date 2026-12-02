@@ -226,7 +226,24 @@ static bool loadGLTF(const FileSet& set, const FileEntry& f, std::map<std::strin
     std::shared_ptr<Image> r;
     if (im->buffer_view && im->buffer_view->buffer->data) { const u8* p = (const u8*)im->buffer_view->buffer->data + im->buffer_view->offset; r = decodeImage(std::vector<u8>(p, p + im->buffer_view->size), im->name ? im->name : ""); }
     else if (im->uri && !std::strncmp(im->uri, "data:", 5)) {
-      const char* c = std::strchr(im->uri, ','); if (c) { void* buf = nullptr; size_t n = std::strlen(c + 1) * 3 / 4; cgltf_options oo{}; if (cgltf_load_buffer_base64(&oo, n, c + 1, &buf) == cgltf_result_success) { r = decodeImage(std::vector<u8>((u8*)buf, (u8*)buf + n), ""); std::free(buf); } }
+      const char* comma = std::strchr(im->uri, ',');
+      if (comma) {
+        std::string payload = comma + 1;
+        while (!payload.empty() && payload.back() == '=') {
+          payload.pop_back();
+        }
+        size_t n = (payload.size() * 3) / 4;
+        if (n > 0) {
+          void* buf = nullptr;
+          cgltf_options oo{};
+          if (cgltf_load_buffer_base64(&oo, n, payload.c_str(), &buf)
+              == cgltf_result_success && buf) {
+            r = decodeImage(
+                std::vector<u8>((u8*)buf, (u8*)buf + n), "");
+            std::free(buf);
+          }
+        }
+      }
     } else if (im->uri) { std::string u = im->uri; cgltf_decode_uri(u.data()); u.resize(std::strlen(u.c_str())); r = findImage(set, cache, u, out); }
     return imgs[im] = r;
   };
