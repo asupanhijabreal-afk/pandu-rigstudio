@@ -512,7 +512,7 @@ void wpPanel() {
 // ---------------------------------------------------------------- the pose-check view (T-pose split)
 void wpSecondPanel(float width) {
   if (!wpMainShowsBind()) { S.rw = 0; return; }
-  ImGui::TextUnformatted(tr("Pose check")); ImGui::SameLine(); ImGui::TextDisabled("%s", A.motion ? (g_lang == Lang::ID && !A.motion->labelId.empty() ? A.motion->labelId : A.motion->label).c_str() : tr("no motion: pick one in the library or a Rig test button"));
+  ImGui::TextUnformatted(tr("Pose check")); ImGui::SameLine(); ImGui::TextDisabled("%s", A.hasAnim ? A.animationName.c_str() : tr("no motion: pick one in the library or a Rig test button"));
   if (A.hasAnim) { Flow(tr("⏯ Play / pause")); if (ImGui::SmallButton(tr("⏯ Play / pause"))) A.playing = !A.playing; }
   ImVec2 p = ImGui::GetCursorScreenPos(); float h = A.layout != 0 ? std::max(px(200), ImGui::GetWindowHeight() * 0.62f) : std::max(px(240), ImGui::GetIO().DisplaySize.y * 0.42f);
   { ImRect cr = ImGui::GetCurrentWindow()->InnerClipRect; const float H = ImGui::GetIO().DisplaySize.y; S.vclip[0] = (int)cr.Min.x; S.vclip[1] = (int)(H - cr.Max.y); S.vclip[2] = (int)cr.GetWidth(); S.vclip[3] = (int)cr.GetHeight(); }

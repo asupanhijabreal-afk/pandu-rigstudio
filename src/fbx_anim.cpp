@@ -1,7 +1,9 @@
 // Humanoid animation sampling and retargeting from FBX.
 #include "fbx_anim.h"
 #include "ufbx.h"
+#include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstring>
 #include <memory>
 #include <string>
@@ -34,20 +36,21 @@ bool sideRight(const std::string& s) {
   return hasAny(s, {"right", "rgt", "_r", "r_"}) || (s.size() > 1 && s.back() == 'r');
 }
 
-// Target angle bone IDs follow the native human template convention.
-int targetBone(const std::string& s) {
-  if (s.empty() || hasAny(s, {"twist", "roll", "pole", "effector", "nub", "ikhand", "ikfoot"})) return -1;
+// Target angle bones follow the active human template's anatomical sides.
+int targetBone(const std::string& s, const HumanMap& human) {
+  if (s.empty() || hasAny(s, {"twist", "roll", "pole", "effector", "nub", "ikhand", "ikfoot", "finger", "thumb"})) return -1;
   const bool l = sideLeft(s), r = sideRight(s);
   if (hasAny(s, {"hips", "pelvis", "root", "hipjoint"}) && !l && !r) return 0;
   if (hasAny(s, {"spine", "chest", "torso", "upperbody"}) && !hasAny(s, {"neck", "head"})) return 7;
   if (hasAny(s, {"neck", "head"}) && !hasAny(s, {"end"})) return 8;
   if (!l && !r) return -1;
-  if (hasAny(s, {"thigh", "upleg", "upperleg", "femur"})) return l ? 1 : 4;
-  if (hasAny(s, {"calf", "shin", "lowerleg", "knee"})) return l ? 2 : 5;
-  if (hasAny(s, {"foot", "ankle", "toe"})) return l ? 3 : 6;
-  if (hasAny(s, {"forearm", "lowerarm", "elbow"})) return l ? 10 : 13;
-  if (hasAny(s, {"upperarm", "shoulder", "clavicle"}) || (hasAny(s, {"arm"}) && !hasAny(s, {"forearm", "lowerarm"}))) return l ? 9 : 12;
-  if (hasAny(s, {"hand", "wrist", "finger", "thumb"})) return l ? 11 : 14;
+  const Side& side = l ? human.L : human.R;
+  if (hasAny(s, {"thigh", "upleg", "upperleg", "femur"})) return side.hip;
+  if (hasAny(s, {"calf", "shin", "lowerleg", "knee"})) return side.knee;
+  if (hasAny(s, {"foot", "ankle", "toe"})) return side.ankle;
+  if (hasAny(s, {"forearm", "lowerarm", "elbow"})) return side.shoulder + 2;
+  if (hasAny(s, {"upperarm", "shoulder", "clavicle"}) || (hasAny(s, {"arm"}) && !hasAny(s, {"forearm", "lowerarm"}))) return side.shoulder + 1;
+  if (hasAny(s, {"hand", "wrist"})) return side.shoulder + 3;
   return -1;
 }
 
@@ -116,7 +119,7 @@ bool importFbxAnimation(const void* data, size_t size, const Template& target, c
     const ufbx_node* node = scene->nodes.data[i];
     if (!node || !node->bone) continue;
     const std::string name = normalizedName(node->name);
-    const int dst = targetBone(name);
+    const int dst = targetBone(name, target.human);
     if (dst < 0 || (size_t)dst >= nBones) continue;
     const int score = matchScore(name, node);
     MappedBone& entry = map[(size_t)dst];

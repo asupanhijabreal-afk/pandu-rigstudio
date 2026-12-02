@@ -93,13 +93,18 @@ fs.writeFileSync(path.join(RES, 'mipmap-xxxhdpi', 'ic_launcher.png'), ico.subarr
 const ASSETS = path.join(OUT, 'assets'); fs.mkdirSync(ASSETS, { recursive: true });
 const dbArg = process.argv.indexOf('--db');   // --db <file>: another database as the APK's rigstudio.db
 const db = dbArg > 0 ? path.resolve(process.argv[dbArg + 1]) : path.join(ROOT, 'data', 'rigstudio.db'), dbOut = path.join(ASSETS, 'rigstudio.db');
+const capoeira = path.join(ROOT, 'data', 'data', 'animations', 'Capoeira (1).fbx');
+const capoeiraOut = path.join(ASSETS, 'animations', 'Capoeira (1).fbx');
+if (!fs.existsSync(capoeira)) { console.error('Missing bundled animation: ' + path.relative(ROOT, capoeira)); process.exit(1); }
+fs.mkdirSync(path.dirname(capoeiraOut), { recursive: true });
+fs.copyFileSync(capoeira, capoeiraOut);
 console.log('database: ' + path.relative(ROOT, db));
 if (noDb) fs.rmSync(dbOut, { force: true });
 else if (!fs.existsSync(dbOut) || fs.statSync(dbOut).size !== fs.statSync(db).size || fs.statSync(dbOut).mtimeMs < fs.statSync(db).mtimeMs) fs.copyFileSync(db, dbOut);
 const AAPT2 = path.join(BT, exe('aapt2')), AAPT = path.join(BT, exe('aapt'));
 await run(AAPT2, ['compile', '--dir', RES, '-o', path.join(OUT, 'res.zip')]);
 const unsigned = path.join(OUT, 'unsigned.apk'), aligned = path.join(OUT, 'aligned.apk'), apk = path.join(OUT, 'PanduRigStudio.apk');
-await run(AAPT2, ['link', '-o', unsigned, '-I', PLATFORM, '--manifest', path.join(AND, 'AndroidManifest.xml'), '--rename-manifest-package', 'com.pandurigstudio.app', '-A', ASSETS, '-0', 'db', ...(debug ? ['--debug-mode'] : []), '--min-sdk-version', String(API), '--target-sdk-version', '34', path.join(OUT, 'res.zip')]);
+await run(AAPT2, ['link', '-o', unsigned, '-I', PLATFORM, '--manifest', path.join(AND, 'AndroidManifest.xml'), '--rename-manifest-package', 'com.pandurigstudio.app', '-A', ASSETS, '-0', 'db', '-0', 'fbx', ...(debug ? ['--debug-mode'] : []), '--min-sdk-version', String(API), '--target-sdk-version', '34', path.join(OUT, 'res.zip')]);
 // classes.dex and lib/<abi>/librigstudio.so (paths inside the APK = paths relative to the apk staging folder)
 await run(AAPT, ['add', unsigned, 'classes.dex', ...ABIS.map(a => `lib/${a}/librigstudio.so`)], { cwd: path.join(OUT, 'apk') });
 await run(path.join(BT, exe('zipalign')), ['-f', '-p', '4', unsigned, aligned]);

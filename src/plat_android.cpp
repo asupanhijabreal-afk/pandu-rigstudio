@@ -26,6 +26,7 @@
 #include <deque>
 #include <atomic>
 #include <thread>
+#include <limits>
 
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "RigStudio", __VA_ARGS__)
 extern int g_rsExp;   // render.cpp: performance experiments
@@ -41,6 +42,26 @@ FILE* platFopen(const std::string& path, const char* mode) { return std::fopen(p
 static void mkdirs(const std::string& d) { std::string p; for (size_t i = 0; i < d.size(); i++) { p += d[i]; if ((d[i] == '/' && i) || i + 1 == d.size()) mkdir(p.c_str(), 0700); } }
 std::string platDataDir() { return g_files; }
 std::string platDbPath() { return g_files + "/rigstudio.db"; }
+bool platReadAsset(const std::string& name, std::vector<u8>& out, std::string& err) {
+  out.clear(); err.clear();
+  AAsset* asset = AAssetManager_open(g_app->activity->assetManager, name.c_str(), AASSET_MODE_STREAMING);
+  if (!asset) { err = "Bundled asset not found: " + name; return false; }
+  const off64_t size = AAsset_getLength64(asset);
+  if (size <= 0 || (uint64_t)size > (uint64_t)std::numeric_limits<size_t>::max()) {
+    AAsset_close(asset); err = "Bundled asset is empty or too large: " + name; return false;
+  }
+  out.resize((size_t)size);
+  size_t done = 0;
+  while (done < out.size()) {
+    const size_t want = std::min<size_t>(out.size() - done, 1 << 20);
+    const int n = AAsset_read(asset, out.data() + done, want);
+    if (n <= 0) break;
+    done += (size_t)n;
+  }
+  AAsset_close(asset);
+  if (done != out.size()) { out.clear(); err = "Could not read bundled asset: " + name; return false; }
+  return true;
+}
 bool platIsTouch() { return true; }
 static bool g_isTV = false;   // Android TV / Google TV (UI mode television): the tablet layout and D-pad navigation
 bool platIsTV() { return g_isTV; }

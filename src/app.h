@@ -52,7 +52,7 @@ struct App {
   // rig
   bool soft = true; int smooth = 2; bool rigged = false; Fit fit; std::vector<std::vector<u16>> slots; std::vector<Weights> weights; std::vector<M4> bindInv; int rigId = 0;
   // motion
-  const MotionRow* motion = nullptr; Anim anim; bool hasAnim = false, playing = false; int frame = 0; double frameAcc = 0; float fps = 55;
+  const MotionRow* motion = nullptr; std::string animationName; Anim anim; bool hasAnim = false, playing = false; int frame = 0; double frameAcc = 0; float fps = 55;
   // view
   bool showBones = true, ghost = true, boneColours = false;
   // background work
@@ -76,6 +76,7 @@ std::vector<M4> currentPalette();          // pose of the shown frame (or the bi
 std::vector<M4> skinOf(const std::vector<M4>& pal);   // bind -> pose matrices for the GPU
 void frameModel(bool front);
 bool playMotion(const MotionRow& m);
+bool playCapoeira();
 
 // weight paint
 void wpReset();                            // a new rig

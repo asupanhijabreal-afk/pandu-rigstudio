@@ -1,7 +1,7 @@
-# FBX animation import status
+# Capoeira FBX animation
 
-The repository contains the uploaded animation at `data/data/animations/Capoeira (1).fbx` (651,760 bytes; Git blob `9558d3e12bf9ef191e67bcfbf870e61b233ffb79`). The existing Android build script currently copies only `rigstudio.db` into APK assets; it does not yet package the Capoeira file.
+The Capoeira FBX is bundled at `data/data/animations/Capoeira (1).fbx`. The Android build stages it as `assets/animations/Capoeira (1).fbx`; the native platform layer reads that asset when Capoeira is selected.
 
-`src/fbx_anim.cpp` provides a ufbx-based sampler/retargeting function for the first animation stack, generating 30 fps app `Anim` frames for recognized humanoid targets. **This API is not yet connected to the app controls or animation playback.** The app's current `MotionRow` library and timeline have no route to invoke it. Android asset access and APK asset staging also remain to be wired into the runtime before this can be used as Capoeira playback.
+After importing and rigging a humanoid character, select **Capoeira (FBX)** in the Motion library. The ufbx sampler maps Mixamo humanoid joints to the active template's left/right anatomy and samples the clip at 30 fps into the app's normal `Anim` frames. The shared timeline drives the skinned character; Play/Pause and Stop control playback and Stop returns to the first frame.
 
-No Android build was run in this environment. The Android SDK/NDK are not available through the repository editing tools. Before merging, finish the app UI integration, ensure the build script stages this FBX, and run `node build-android.mjs` with the documented Android toolchain.
+Build the APK with `node build-android.mjs` using the Android SDK platform 34, build-tools 34.0.0, and NDK 27.2.12479018.

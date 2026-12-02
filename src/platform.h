@@ -14,6 +14,7 @@ double platTime();                                      // seconds, monotonic
 FILE* platFopen(const std::string& path, const char* mode);   // UTF-8 path
 std::string platDataDir();                              // settings, session, anim autosave (created)
 std::string platDbPath();                               // rigstudio.db
+bool platReadAsset(const std::string& name, std::vector<u8>& out, std::string& err); // read a bundled, read-only asset
 // open files: the callback runs later on the main thread (Android: after the system picker; files are copied into the
 // app cache first). An empty list = cancelled.
 void platOpen(FileKind kind, bool multi, std::function<void(const std::vector<std::string>&)> done);
