@@ -166,7 +166,7 @@ void startNew() { snapshot(); std::string nm = C.P.name; C.P = Project{}; C.P.na
 void fromMotion() {
   if (!A.hasAnim || A.anim.frames.empty()) { A.toast(tr("Play a motion in the Auto-Rig tab first"), true); return; }
   const int every = std::max(1, C.every), F = (int)A.anim.frames.size(); std::vector<int> fs; for (int f = 0; f < F; f += every) fs.push_back(f); if (fs.back() != F - 1) fs.push_back(F - 1);
-  snapshot(); C.P = Project{}; C.P.name = A.motion ? A.motion->label : "motion"; C.P.frames = F; C.P.fps = 55; C.P.loop = false;
+  snapshot(); C.P = Project{}; C.P.name = A.animationName.empty() ? "motion" : A.animationName; C.P.frames = F; C.P.fps = 55; C.P.loop = false;
   for (int f : fs) { Key k; k.f = f; k.mats = C.rest; auto& s = A.anim.frames[f].mats; for (size_t i = 0; i < s.size() && i < k.mats.size(); i++) k.mats[i] = s[i]; k.mats = rounded(k.mats); k.posY = std::round(A.anim.frames[f].posY * 1e5f) / 1e5f; k.ease = "linear"; C.P.keys.push_back(k); }
   C.frame = 0; rebuild(); A.toast(T("{n} keys made from the motion", { {"n", std::to_string(fs.size())} }));
 }
@@ -195,10 +195,10 @@ static void togglePlay() { if (C.dirty) { C.dirty = false; rebuild(); } C.playin
 // export: the animation of the Anim Creator as the motion
 bool acExport(const std::string& path, const std::string& format, bool animation, std::string& summary) {
   if (!acSync()) return false;
-  Anim savedAnim = A.anim; bool savedHas = A.hasAnim; int savedFrame = A.frame; float savedFps = A.fps; const MotionRow* savedMotion = A.motion;
-  A.anim = C.clip; A.hasAnim = true; A.frame = C.frame; A.fps = (float)C.P.fps; A.motion = nullptr;
+  Anim savedAnim = A.anim; bool savedHas = A.hasAnim; int savedFrame = A.frame; float savedFps = A.fps; const MotionRow* savedMotion = A.motion; std::string savedName = A.animationName;
+  A.anim = C.clip; A.hasAnim = true; A.frame = C.frame; A.fps = (float)C.P.fps; A.motion = nullptr; A.animationName = C.P.name;
   bool ok = exportZip(path, format, animation, summary, C.P.name);
-  A.anim = std::move(savedAnim); A.hasAnim = savedHas; A.frame = savedFrame; A.fps = savedFps; A.motion = savedMotion;
+  A.anim = std::move(savedAnim); A.hasAnim = savedHas; A.frame = savedFrame; A.fps = savedFps; A.motion = savedMotion; A.animationName = std::move(savedName);
   return ok;
 }
 std::string acName() { return C.P.name; }

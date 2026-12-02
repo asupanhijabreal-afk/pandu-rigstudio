@@ -34,6 +34,24 @@ std::string platDbPath() {
   for (auto rel : { "\\data\\rigstudio.db", "\\..\\data\\rigstudio.db", "\\..\\..\\data\\rigstudio.db", "\\app\\data\\rigstudio.db" }) { std::string p = exeDir() + rel; if (GetFileAttributesW(widen(p).c_str()) != INVALID_FILE_ATTRIBUTES) return p; }
   return exeDir() + "\\data\\rigstudio.db";
 }
+bool platReadAsset(const std::string& name, std::vector<u8>& out, std::string& err) {
+  out.clear(); err.clear();
+  std::string rel = name; std::replace(rel.begin(), rel.end(), '/', '\\');
+  for (const std::string& path : { exeDir() + "\\data\\data\\" + rel, exeDir() + "\\..\\data\\data\\" + rel }) {
+    FILE* f = platFopen(path, "rb");
+    if (!f) continue;
+    if (std::fseek(f, 0, SEEK_END) != 0) { std::fclose(f); continue; }
+    const long size = std::ftell(f);
+    if (size <= 0 || std::fseek(f, 0, SEEK_SET) != 0) { std::fclose(f); continue; }
+    out.resize((size_t)size);
+    const size_t read = std::fread(out.data(), 1, out.size(), f);
+    std::fclose(f);
+    if (read == out.size()) return true;
+    out.clear();
+  }
+  err = "Bundled asset not found: " + name;
+  return false;
+}
 static const wchar_t* filterOf(FileKind k, const wchar_t*& ext) {
   switch (k) {
     case FileKind::Model: ext = L""; return L"3D models (*.fbx;*.glb;*.gltf;*.obj;*.zip)\0*.fbx;*.glb;*.gltf;*.obj;*.zip;*.mtl;*.png;*.jpg;*.jpeg;*.tga;*.dds;*.bmp;*.bin\0All files\0*.*\0";

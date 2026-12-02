@@ -8,6 +8,7 @@
 #include "data.h"
 #include "model.h"
 #include "autorig.h"
+#include "fbx_anim.h"
 #include "render.h"
 #include "gl.h"
 #include "imgui.h"
@@ -39,9 +40,10 @@ static void setLayoutPref(int p) { A.layoutPref = p; settingsSave(); }
 bool loadTemplate(int id) {
   TemplateData d; std::string err;
   if (!A.db.loadTemplate(id, d, err)) { A.toast(T("Template not found: {name}", { {"name", std::to_string(id)} }), true); return false; }
+  if (A.tplId != id && A.hasAnim && !A.motion) { A.animationName.clear(); A.hasAnim = false; A.playing = false; }
   A.T = std::make_unique<Template>(templateFrom(d, shownName(d.row))); A.tplId = id;
   for (size_t g = 0; g < A.db.groups.size(); g++) if (A.db.groups[g].id == d.row.grp) A.groupIdx = (int)g;
-  if (A.motion && !A.T->suggested.empty() && !A.T->suggested.count(A.motion->id)) { A.motion = nullptr; A.hasAnim = false; }
+  if (A.motion && !A.T->suggested.empty() && !A.T->suggested.count(A.motion->id)) { A.motion = nullptr; A.animationName.clear(); A.hasAnim = false; }
   A.listDirty = true;
   return true;
 }
@@ -63,7 +65,7 @@ void doPlace() {
   A.tb = bounds(A.placed.parts);
   A.faceInfo = A.placed.flipped ? T("Turned 180° automatically: the model faced away (toes pointing away from the camera).") : "";
   uploadMeshes();
-  A.rigged = false; A.hasAnim = false; A.motion = nullptr; A.markers.clear(); A.sel.clear(); A.joints.clear(); wpReset();
+  A.rigged = false; A.hasAnim = false; A.motion = nullptr; A.animationName.clear(); A.markers.clear(); A.sel.clear(); A.joints.clear(); wpReset();
   if (A.T && A.T->hasHuman) { A.stage = Stage::Markers; A.active = HUMAN_MARKERS[0].id; }
   else if (A.T) { A.stage = Stage::Joints; A.joints = centreDepth(fitBox(*A.T, A.tb), depthProbe(A.placed.parts)); A.autoJoints = A.joints; }
   else A.stage = Stage::Empty;
@@ -166,7 +168,7 @@ void finishRig(RigResult& r) {
   A.joints = r.joints; A.autoJoints = r.joints; A.fit = std::move(r.fit); A.slots = std::move(r.slots); A.weights = std::move(r.weights);
   A.bindInv.clear(); for (auto& M : A.fit.pal) A.bindInv.push_back(invert(M));
   for (size_t i = 0; i < A.meshes.size(); i++) A.meshes[i].uploadSkin(A.weights[i].b, A.weights[i].w);
-  A.rigged = true; A.stage = Stage::Rigged; A.motion = nullptr; A.hasAnim = false; A.playing = false; A.rigId++; wpReset(); boneColoursRefresh();
+  A.rigged = true; A.stage = Stage::Rigged; A.motion = nullptr; A.animationName.clear(); A.hasAnim = false; A.playing = false; A.rigId++; wpReset(); boneColoursRefresh();
   if (A.touch) frameModel(false);   // phones: the rigged model in its rest pose, framed (no empty view after the rig)
   A.toast(T("Rig done in {ms} ms: {p} parts, {b} bones", { {"ms", fmtNum(r.ms)}, {"p", std::to_string(A.meshes.size())}, {"b", std::to_string(A.T->skel.a.size())} }));
 }
@@ -176,11 +178,23 @@ bool playMotion(const MotionRow& m) {
   std::string err; Anim a;
   if (!A.db.loadMotion(m, a, err)) { A.toast(err, true); return false; }
   const bool fromRest = !A.hasAnim;
-  A.anim = std::move(a); A.hasAnim = true; A.motion = &m; A.frame = 0; A.frameAcc = 0; A.playing = true;
+  A.anim = std::move(a); A.hasAnim = true; A.motion = &m; A.animationName = motionLabel(m); A.fps = 55; A.frame = 0; A.frameAcc = 0; A.playing = true;
   if (A.touch && fromRest) frameModel(false);   // phones: from the rest pose the body rises by the root height: keep it in view
   return true;
 }
-void restPose() { A.motion = nullptr; A.hasAnim = false; A.playing = false; if (A.touch) frameModel(false); }   // touch: the rest pose stands lower (template floor): frame it
+bool playCapoeira() {
+  if (!A.rigged || !A.T) { A.toast(T("Rig the character before playing Capoeira"), true); return false; }
+  std::vector<u8> data; std::string err;
+  if (!platReadAsset("animations/Capoeira (1).fbx", data, err)) { A.toast(err, true); return false; }
+  Anim animation;
+  if (!importFbxAnimation(data.data(), data.size(), *A.T, A.fit, animation, err)) { A.toast(err, true); return false; }
+  const bool fromRest = !A.hasAnim;
+  A.anim = std::move(animation); A.hasAnim = true; A.motion = nullptr; A.animationName = "Capoeira";
+  A.fps = 30; A.frame = 0; A.frameAcc = 0; A.playing = true;
+  if (A.touch && fromRest) frameModel(false);
+  return true;
+}
+void restPose() { A.motion = nullptr; A.animationName.clear(); A.hasAnim = false; A.playing = false; if (A.touch) frameModel(false); }   // touch: the rest pose stands lower (template floor): frame it
 // the Rig test buttons: a database can name its everyday motions (meta "everyday": {"walk": [ids], ...}, the clean
 // database does); else the built-in list of the original database. Motions of the current template come first.
 static void testMotion(const char* key, const int* ids, size_t n) {
@@ -592,19 +606,21 @@ static void secMotion() {
   Hint(L("Rig test (everyday motions)"));
   if (phone) { hScrollBegin("##tests"); auto pill = [](const char* l) { bool r = Primary(l); ImGui::SameLine(); return r; };
     if (pill(L("■ Rest pose"))) restPose(); if (pill(L("Idle"))) testMotion("idle", EVERYDAY_IDLE, std::size(EVERYDAY_IDLE)); if (pill(L("Walk"))) testMotion("walk", EVERYDAY_WALK, std::size(EVERYDAY_WALK));
-    if (pill(L("Run"))) testMotion("run", EVERYDAY_RUN, std::size(EVERYDAY_RUN)); if (pill(L("Jump"))) testMotion("jump", EVERYDAY_JUMP, std::size(EVERYDAY_JUMP)); ImGui::EndChild(); } else {
+    if (pill(L("Run"))) testMotion("run", EVERYDAY_RUN, std::size(EVERYDAY_RUN)); if (pill(L("Jump"))) testMotion("jump", EVERYDAY_JUMP, std::size(EVERYDAY_JUMP));
+    if (Toggle(L("Capoeira (FBX)"), A.animationName == "Capoeira")) playCapoeira(); ImGui::SameLine(); ImGui::EndChild(); } else {
   if (ImGui::Button(L("■ Rest pose"))) restPose(); Flow(L("Idle"));
   if (ImGui::Button(L("Idle"))) testMotion("idle", EVERYDAY_IDLE, std::size(EVERYDAY_IDLE)); Flow(L("Walk"));
   if (ImGui::Button(L("Walk"))) testMotion("walk", EVERYDAY_WALK, std::size(EVERYDAY_WALK)); Flow(L("Run"));
   if (ImGui::Button(L("Run"))) testMotion("run", EVERYDAY_RUN, std::size(EVERYDAY_RUN)); Flow(L("Jump"));
-  if (ImGui::Button(L("Jump"))) testMotion("jump", EVERYDAY_JUMP, std::size(EVERYDAY_JUMP)); }
+  if (ImGui::Button(L("Jump"))) testMotion("jump", EVERYDAY_JUMP, std::size(EVERYDAY_JUMP)); Flow(L("Capoeira (FBX)"));
+  if (Toggle(L("Capoeira (FBX)"), A.animationName == "Capoeira")) playCapoeira(); }
   Hint(L("Category"));
   if (phone) { hScrollBegin("##kinds"); for (auto& k : A.db.kinds) { const char* kl = (g_lang == Lang::ID ? k.labelId : k.label).c_str(); bool on = A.kinds.count(k.id); if (Toggle(kl, on)) { if (on) A.kinds.erase(k.id); else A.kinds.insert(k.id); A.listDirty = true; } ImGui::SameLine(); } ImGui::EndChild(); }
   else { bool firstKind = true; for (auto& k : A.db.kinds) { const char* kl = (g_lang == Lang::ID ? k.labelId : k.label).c_str(); if (!firstKind) Flow(kl); firstKind = false; bool on = A.kinds.count(k.id); if (Toggle(kl, on)) { if (on) A.kinds.erase(k.id); else A.kinds.insert(k.id); A.listDirty = true; } } }
   if (ImGui::Checkbox(L("This template only"), &A.onlyTemplate)) A.listDirty = true;
   if (A.listDirty) rebuildList();
   if (phone) {   // two columns of cards: name + category, the playing one highlighted; the list fills the sheet
-    if (A.motion) { ImGui::TextColored(ImVec4(0.45f, 0.85f, 0.45f, 1), "▶ %s", motionLabel(*A.motion).c_str()); ImGui::SameLine(); ImGui::TextDisabled("%s", T("{f} frames · {b} bones", { {"f", std::to_string(A.motion->frames)}, {"b", std::to_string(A.motion->bones)} }).c_str()); }
+    if (A.hasAnim) { ImGui::TextColored(ImVec4(0.45f, 0.85f, 0.45f, 1), "▶ %s", A.animationName.c_str()); ImGui::SameLine(); ImGui::TextDisabled("%s", T("{f} frames · {b} bones", { {"f", std::to_string(A.anim.frames.size())}, {"b", std::to_string(A.anim.nBones)} }).c_str()); }
     ImGui::BeginChild("##cards", ImVec2(0, std::max(px(180), ImGui::GetContentRegionAvail().y)), 0);
     const float sp = ImGui::GetStyle().ItemSpacing.x, cw = (ImGui::GetContentRegionAvail().x - sp) / 2, chh = ImGui::GetTextLineHeight() * 2 + px(16);
     ImGuiListClipper rows; rows.Begin(((int)A.list.size() + 1) / 2, chh + ImGui::GetStyle().ItemSpacing.y);
@@ -624,14 +640,14 @@ static void secMotion() {
     ImGui::PopID();
   }
   ImGui::EndChild();
-  if (A.motion) { ImGui::Text("%s", motionLabel(*A.motion).c_str()); ImGui::TextDisabled("%s", T("{f} frames · {b} bones", { {"f", std::to_string(A.motion->frames)}, {"b", std::to_string(A.motion->bones)} }).c_str()); if (A.T && !A.T->suggested.empty() && !A.T->suggested.count(A.motion->id)) Hint(L("Not a motion of this template: the result is right only if the bone layout is the same.")); }
+  if (A.hasAnim) { ImGui::Text("%s", A.animationName.c_str()); if (A.motion) ImGui::TextDisabled("%s", T("{f} frames · {b} bones", { {"f", std::to_string(A.motion->frames)}, {"b", std::to_string(A.motion->bones)} }).c_str()); else ImGui::TextDisabled("%s", T("{f} frames · {b} bones", { {"f", std::to_string(A.anim.frames.size())}, {"b", std::to_string(A.anim.nBones)} }).c_str()); if (A.motion && A.T && !A.T->suggested.empty() && !A.T->suggested.count(A.motion->id)) Hint(L("Not a motion of this template: the result is right only if the bone layout is the same.")); }
   else if (A.rigged) ImGui::TextColored(ImVec4(0.45f, 0.85f, 0.45f, 1), "%s", L("Rig ready. Test it with Idle / Walk / Run / Jump above the library."));
 }
 static void secExport() {
   ImGui::TextUnformatted(L("Export (ZIP)"));
   static int fmt = 0; static bool anim = true; const char* F[3] = { "OBJ + PNG + anim (GLB)", "FBX + PNG + anim", L("GLB (all in one)") }; const char* FK[3] = { "obj", "fbx", "glb" };
   ImGui::SetNextItemWidth(-1); ImGui::Combo("##fmt", &fmt, F, 3);
-  ImGui::Checkbox(L("Animation"), &anim); Flow("", px(200)); ImGui::TextDisabled("%s", A.hasAnim ? T("{f} frames · {b} bones · {name}", { {"f", std::to_string(A.anim.frames.size())}, {"b", std::to_string(A.anim.nBones)}, {"name", A.motion ? (g_lang == Lang::ID ? A.motion->labelId : A.motion->label) : std::string("")} }).c_str() : L("none (no motion playing)"));
+  ImGui::Checkbox(L("Animation"), &anim); Flow("", px(200));   ImGui::TextDisabled("%s", A.hasAnim ? T("{f} frames · {b} bones · {name}", { {"f", std::to_string(A.anim.frames.size())}, {"b", std::to_string(A.anim.nBones)}, {"name", A.animationName} }).c_str() : L("none (no motion playing)"));
   ImGui::BeginDisabled(!A.rigged || A.busy);
   if (Primary(L("Export ZIP…"))) {
     std::string def = A.imported.name + "_" + FK[fmt] + (anim && A.hasAnim ? "_anim" : "") + ".zip", f = FK[fmt]; bool an = anim;
@@ -684,8 +700,9 @@ static void viewTools() {
 }
 static void timeline() {
   if (!A.hasAnim) { ImGui::TextDisabled("%s", L("no motion")); return; }
-  if (ImGui::Button(A.playing ? "||" : ">", ImVec2(px(A.touch ? 44.f : 0.f), 0))) A.playing = !A.playing; ImGui::SameLine();
-  int n = (int)A.anim.frames.size(); ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - px(110));
+  if (ImGui::Button(A.playing ? L("Pause") : L("Play"), ImVec2(px(60), 0))) A.playing = !A.playing; ImGui::SameLine();
+  if (ImGui::Button(L("Stop"), ImVec2(px(60), 0))) { A.playing = false; A.frame = 0; A.frameAcc = 0; } ImGui::SameLine();
+  int n = (int)A.anim.frames.size(); ImGui::SetNextItemWidth(std::max(px(48), ImGui::GetContentRegionAvail().x - px(190)));
   if (ImGui::SliderInt("##f", &A.frame, 0, std::max(0, n - 1))) A.playing = false; ImGui::SameLine();
   ImGui::Text("%d / %d", A.frame + 1, n);
 }
@@ -942,7 +959,7 @@ static void poseMiniMap(float vx, float vy, float vw, float vh) {
   if (ImGui::IsItemActive()) { ImVec2 d = ImGui::GetIO().MouseDelta; touchOrbit(A.wp.cam2, d.x, d.y); }
   ImDrawList* dl = ImGui::GetWindowDrawList();
   dl->AddRect(ImVec2(x, y), ImVec2(x + w, y + h), IM_COL32(120, 180, 255, 200), px(6), 0, px(1.5f));
-  const std::string t = std::string(L("Pose check")) + (A.motion ? "  ·  " + motionLabel(*A.motion) : std::string());
+  const std::string t = std::string(L("Pose check")) + (A.hasAnim ? "  ·  " + A.animationName : std::string());
   dl->AddRectFilled(ImVec2(x + 1, y + 1), ImVec2(x + w - 1, y + ImGui::GetTextLineHeight() + px(6)), IM_COL32(11, 15, 20, 170), px(6));
   dl->PushClipRect(ImVec2(x, y), ImVec2(x + w, y + h), true); dl->AddText(ImVec2(x + px(6), y + px(3)), IM_COL32(220, 228, 238, 255), t.c_str()); dl->PopClipRect();
   ImGui::End(); ImGui::PopStyleVar(2);
