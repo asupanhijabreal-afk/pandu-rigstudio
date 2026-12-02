@@ -1,0 +1,42 @@
+name: Build Pandu RigStudio Android APK
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          ref: fix-glb-texture
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android build tools
+        run: |
+          sdkmanager "platforms;android-34" "build-tools;34.0.0" "ndk;27.2.12479018"
+
+      - name: Build APK
+        run: node build-android.mjs
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: PanduRigStudio-Android-APK
+          path: build/android/PanduRigStudio.apk
+          if-no-files-found: error
